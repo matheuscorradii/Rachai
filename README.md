@@ -19,13 +19,21 @@ App simples de organização financeira para dividir gastos em grupo (casa, viag
 2. Toque em **⋮** → **Adicionar à tela inicial** (ou **Instalar app**).
 3. Abra uma vez com internet. Depois ele funciona offline.
 
-> Os dados ficam salvos **só no celular** em que o app é usado. Nada é enviado para a internet. Use **Exportar** de vez em quando para não perder nada.
+## Seus dados
+
+- Os dados ficam salvos no aparelho e também **online, no Supabase**, para sincronizar entre os celulares do grupo. Isso inclui pessoas, gastos, acertos, caixinha e salários.
+- Cada grupo tem um **código**. Não há login: **quem tem o código vê e edita tudo do grupo**. Compartilhe só com quem divide as contas com você.
+- Sem internet o app continua funcionando e envia as alterações quando a conexão voltar.
+- Apagar um grupo no app remove só a cópia do aparelho; a versão online continua acessível pelo código.
+- Use **Exportar** de vez em quando para ter uma cópia.
 
 ## Arquivos
 
 | Arquivo | Para que serve |
 |---|---|
-| `index.html` | O app inteiro (tela, estilo e lógica) |
+| `index.html` | Telas e lógica do app |
+| `style.css` | Visual (cores, temas claro e escuro) |
 | `manifest.json` | Nome, ícone e cores para instalar no celular |
 | `sw.js` | Guarda o app em cache para abrir offline |
 | `icon.svg` | Ícone do app |
+| `supabase.sql` | Tabela e funções da sincronização online |

@@ -967,8 +967,10 @@ async function del(lista, id) {
 
 function compartilhar() {
   const s = saldos(), t = sugestoes(s);
-  const total = db.gastos.filter(g => g.pagou !== CAIXA).reduce((x, g) => x + g.valor, 0);
-  const txt = `*Rachaí · ${db.nome}*\n\n` +
+  // Mesmo período do Início: saldos, acertos e total falam do mesmo mês.
+  const total = db.gastos.filter(doMes).filter(g => g.pagou !== CAIXA).reduce((x, g) => x + g.valor, 0);
+  const periodo = mesIni ? new Date(mesIni + '-02').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }) : 'Todos os meses';
+  const txt = `*Rachaí · ${db.nome}*\n${periodo}\n\n` +
     (t.length ? t.map(x => `• ${nome(x.de)} paga ${brl(x.valor)} para ${nome(x.para)}`).join('\n') : 'Tudo acertado!') +
     '\n\n*Saldos*\n' + db.pessoas.map(p => `${p.nome}: ${s[p.id] < 0 ? 'deve' : s[p.id] > 0 ? 'recebe' : 'ok'} ${brl(Math.abs(s[p.id]))}`).join('\n') +
     `\n\nTotal dividido: ${brl(total)}`;
