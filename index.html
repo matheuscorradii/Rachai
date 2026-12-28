@@ -70,7 +70,7 @@ try { if (sessionStorage.getItem('rachai-sp')) document.documentElement.classLis
     <div id="r-aberto"></div>
     <div class="mascote" id="mascote"></div>
     <div class="two">
-      <div><h3>Saldo de cada um</h3><div class="card" id="saldos"></div></div>
+      <div><h3>Saldo de cada um <small id="r-modo"></small></h3><div class="card" id="saldos"></div></div>
       <div><h3>Quem deve a quem <button class="btn ghost sm" onclick="compartilhar()">WhatsApp</button></h3><div class="card link" id="sugestoes" onclick="if(!event.target.closest('button'))ir('acerto')"></div></div>
       <div><h3>Gastos <small id="r-qtd"></small></h3><div class="card" id="r-gastos"></div></div>
       <div><h3>Por categoria</h3><div class="card pad" id="r-cats"></div></div>
@@ -84,14 +84,15 @@ try { if (sessionStorage.getItem('rachai-sp')) document.documentElement.classLis
   <div class="hero small"><div class="wrap"><h1 id="g-titulo">Novo gasto</h1></div></div>
   <div class="wrap two">
     <div class="card pad overlap" id="g-card">
-      <label style="margin-top:0">Valor</label><input id="g-valor" class="valor" type="text" inputmode="numeric" data-money placeholder="0,00" oninput="falta()">
+      <label style="margin-top:0">Valor</label><input id="g-valor" class="valor" type="text" inputmode="numeric" data-money placeholder="0,00" oninput="falta();dicaParc()">
       <label>Descrição</label><input id="g-desc" placeholder="Mercado, aluguel, Uber...">
       <label>Observação <small>(opcional)</small></label><input id="g-obs" placeholder="Ex.: pago no cartão da Ana">
       <label class="lbl-link">Categoria <a onclick="ir('cats')">Editar</a></label><div class="chips" id="g-cat"></div>
       <div class="row">
-        <div><label>Data</label><input id="g-data" type="date"></div>
+        <div><label>Data</label><input id="g-data" type="date" onchange="dicaParc()"></div>
         <div><label>Quem pagou</label><select id="g-pagou" onchange="mostrarPart()"></select></div>
       </div>
+      <div id="g-parcelar"><label>Parcelas</label><select id="g-parc" onchange="dicaParc()"></select><p class="hint hide" id="g-parc-dica" style="margin:6px 0 0"></p></div>
       <div id="g-divide"><label>Dividir entre</label>
         <div class="seg">
           <label><input type="radio" name="gmodo" value="igual" checked onchange="trocaModo()">Igual</label>
@@ -222,7 +223,7 @@ try { if (sessionStorage.getItem('rachai-sp')) document.documentElement.classLis
   <div class="wrap">
     <div class="card pad overlap">
       <label style="margin-top:0">Mês</label><select id="m-mes" onchange="render()"></select>
-      <p class="hint">Preencha o salário de quem divide por proporção. Quem fica sem salário paga a parte igual de cada gasto. Gasto lançado "Por valor" fica fora da proporção.</p>
+      <p class="hint">Preencha o salário de quem divide por proporção. Quem fica sem salário paga a parte igual de cada gasto. Gasto lançado "Por valor" fica fora da proporção. O Início e o botão Quitar usam esta divisão.</p>
       <p class="hint" id="m-aviso" style="color:var(--primary,#0E7490);font-weight:700"></p>
       <div id="m-sal"></div>
       <button class="btn" onclick="salvarSal()">Salvar salários</button>
@@ -336,7 +337,11 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const porData = (a, b) => b.data.localeCompare(a.data);
 // Mês mostrado no Início ('' = todos). Começa no mês atual: o mês fechado sai da conta principal.
 let mesIni = (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'))(new Date());
-const doMes = x => !mesIni || x.data.startsWith(mesIni);
+const mesDe = x => x.data.slice(0, 7);
+const nomeMes = m => new Date(m + '-02').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+// Parcela (ou acerto dela) de mês que ainda não chegou: só aparece escolhendo o mês dela, não soma em "Todos os meses".
+const futura = x => !!(x.parc || x.adi) && mesDe(x) > hoje().slice(0, 7);
+const doMes = x => mesIni ? x.data.startsWith(mesIni) : !futura(x);
 const pessoasAZ = () => db.pessoas.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
 // Marca de alteração por item: a sincronização usa para decidir qual versão vale.
 const agora = () => Date.now();
@@ -368,7 +373,7 @@ function parte(g, id) {
   return i < 0 ? 0 : base + (i < g.valor - base * n ? 1 : 0);
 }
 
-function saldos(filtro = doMes) {
+function saldosIgual(filtro) {
   const s = {};
   db.pessoas.forEach(p => s[p.id] = 0);
   db.gastos.filter(filtro).forEach(g => {
@@ -380,24 +385,41 @@ function saldos(filtro = doMes) {
   return s;
 }
 
+const noMes = m => x => x.data.startsWith(m);
+const quitado = (s, folga = 0) => !Object.values(s).some(v => Math.abs(v) > folga);
+const FOLGA = 5; // centavos de arredondamento da divisão por salário
+// Salários que valem para um mês ({} = divisão igual). O que já foi acertado pela divisão igual continua fechado.
+function salDe(m) {
+  const { sal } = salUsado(m);
+  if (!Object.keys(sal).length) return {};
+  const fechou = f => db.acertos.some(f) && quitado(saldosIgual(f));
+  const pagoDepois = db.acertos.some(a => !futura(a) && mesDe(a) >= m);
+  return fechou(noMes(m)) || (pagoDepois && fechou(x => !futura(x))) ? {} : sal;
+}
+function saldosMes(m, filtro = noMes(m)) {
+  const s = saldosIgual(filtro), sal = salDe(m);
+  if (!Object.keys(sal).length) return s;
+  const ac = db.acertos.filter(filtro), { saldo } = calcMes(db.gastos.filter(filtro), sal, ac);
+  const zero = ac.length && quitado(saldo, FOLGA);
+  Object.keys(s).forEach(id => s[id] = zero ? 0 : -(saldo[id] || 0) || 0);
+  return s;
+}
+function saldosTodos() {
+  const tot = {};
+  db.pessoas.forEach(p => tot[p.id] = 0);
+  [...new Set(db.gastos.concat(db.acertos).filter(x => !futura(x)).map(mesDe))].forEach(m =>
+    Object.entries(saldosMes(m, x => noMes(m)(x) && !futura(x))).forEach(([id, v]) => tot[id] = (tot[id] || 0) + v));
+  return tot;
+}
+// Saldos do período mostrado no Início: por salário nos meses com salário, senão divisão igual.
+const saldos = () => mesIni ? saldosMes(mesIni) : saldosTodos();
+
 // Meses antes do mostrado no Início que ainda têm conta em aberto, do mais novo para o mais antigo.
-// Mês quitado pela divisão igual OU pela divisão por salário conta como fechado. Se a soma de todos os meses
-// zera (dívida antiga paga com data de outro mês), não há nada em aberto.
+// Se a soma de todos os meses zera (dívida antiga paga com data de outro mês), não há nada em aberto.
 function mesesAbertos() {
-  if (!mesIni) return [];
-  const meses = [...new Set(db.gastos.concat(db.acertos).map(x => x.data.slice(0, 7)))];
-  const no = m => x => x.data.startsWith(m);
-  const deve = (s, folga) => Object.values(s).some(v => Math.abs(v) > folga);
-  const contas = [
-    [0, m => saldos(no(m))],
-    [5, m => calcMes(db.gastos.filter(no(m)), salUsado(m).sal, db.acertos.filter(no(m))).saldo] // folga de 5 centavos: arredondamento
-  ].map(([folga, calc]) => {
-    const porMes = {}, tot = {};
-    meses.forEach(m => { porMes[m] = calc(m); Object.entries(porMes[m]).forEach(([id, v]) => tot[id] = (tot[id] || 0) + v); });
-    return m => deve(tot, folga) && deve(porMes[m], folga);
-  });
-  return meses.filter(m => m < mesIni && contas.every(aberto => aberto(m))).sort().reverse()
-    .map(m => ({ mes: m, valor: Object.values(saldos(no(m))).reduce((t, v) => t + Math.max(v, 0), 0) }));
+  if (!mesIni || quitado(saldosTodos(), Object.keys(db.salarios || {}).length ? FOLGA : 0)) return [];
+  return [...new Set(db.gastos.concat(db.acertos).map(mesDe))].filter(m => m < mesIni).sort().reverse()
+    .map(m => ({ mes: m, valor: Object.values(saldosMes(m)).reduce((t, v) => t + Math.max(v, 0), 0) })).filter(x => x.valor);
 }
 function verMes(m) { mesIni = m; render(); window.scrollTo(0, 0); }
 
@@ -405,18 +427,20 @@ function verMes(m) { mesIni = m; render(); window.scrollTo(0, 0); }
 // A soma das linhas é o saldo mostrado no Início.
 function extrato(id) {
   const linhas = [];
+  const parteDe = g => { const sal = salDe(mesDe(g)); return Object.keys(sal).length ? Math.round(parteSal(g, id, sal)) : parte(g, id); };
   db.gastos.filter(doMes).forEach(g => {
     if (g.pagou === CAIXA) return;
     if (g.pagou === id) {
-      const v = g.valor - parte(g, id);
-      if (v) linhas.push({ data: g.data, txt: g.desc, sub: `você pagou · a parte dos outros`, v });
-    } else if (parte(g, id)) linhas.push({ data: g.data, txt: g.desc, sub: `${nome(g.pagou)} pagou · ${brl(g.valor)} no total`, v: -parte(g, id) });
+      const v = g.valor - parteDe(g);
+      if (v) linhas.push({ data: g.data, txt: titulo(g), sub: `você pagou · a parte dos outros`, v });
+    } else if (parteDe(g)) linhas.push({ data: g.data, txt: titulo(g), sub: `${nome(g.pagou)} pagou · ${brl(g.valor)} no total`, v: -parteDe(g) });
   });
   db.acertos.filter(doMes).forEach(a => {
     if (a.de === id) linhas.push({ data: a.data, txt: `Pagou para ${nome(a.para)}`, sub: 'acerto', v: a.valor });
     if (a.para === id) linhas.push({ data: a.data, txt: `Recebeu de ${nome(a.de)}`, sub: 'acerto', v: -a.valor });
   });
-  const tot = saldos()[id];
+  const tot = saldos()[id], dif = tot - linhas.reduce((t, l) => t + l.v, 0);
+  if (dif) linhas.push({ data: linhas.map(l => l.data).sort()[0] || hoje(), txt: 'Arredondamento', sub: 'centavos da divisão por salário', v: dif });
   $('ext-topo').innerHTML = `<div class="ext-head">${av(ini(nome(id)), tot > 0)}<div><b>${nome(id)}</b>
     <span class="${tot < 0 ? 'neg' : tot > 0 ? 'pos' : ''}">${tot < 0 ? 'deve' : tot > 0 ? 'tem a receber' : 'tudo certo'} ${brl(Math.abs(tot))}</span></div></div>`;
   $('ext-lista').innerHTML = linhas.sort(porData).map(l => `<div class="item"><div class="t"><b>${l.txt}</b><span>${dataBR(l.data)} · ${l.sub}</span></div>
@@ -427,6 +451,12 @@ function extrato(id) {
 // Divisão por salário de um mês. sal = { id: salário em centavos }; quem não tem salário paga a parte igual do gasto
 // (valor ÷ pessoas do gasto) e o resto se divide entre os assalariados do gasto pela proporção dos salários.
 // real: quanto cada um consumiu. saldo: real − gastos que pagou − acertos que fez + acertos que recebeu (> 0 deve, < 0 tem a receber).
+function parteSal(g, id, sal) {
+  if (g.vals) return g.vals[id] || 0; // "Por valor" já tem a parte de cada um definida: fica fora da proporção
+  if (!g.part.includes(id)) return 0;
+  const com = g.part.filter(p => sal[p] > 0), igual = g.valor / g.part.length;
+  return sal[id] > 0 ? igual * com.length * sal[id] / com.reduce((t, p) => t + sal[p], 0) : igual;
+}
 function calcMes(gastos, sal, acertos) {
   const tem = id => sal[id] > 0, soma = Object.keys(sal).filter(tem).reduce((t, id) => t + sal[id], 0);
   const pct = {}, real = {}, saldo = {};
@@ -435,15 +465,13 @@ function calcMes(gastos, sal, acertos) {
   gastos.forEach(g => {
     if (g.pagou === CAIXA || !g.part.length) return;
     add(saldo, g.pagou, -g.valor);
-    // Gasto "Por valor" já tem a parte de cada um definida: fica fora da proporção (ex.: aliança meio a meio).
-    if (g.vals) return g.part.forEach(id => { add(real, id, g.vals[id] || 0); add(saldo, id, g.vals[id] || 0); });
-    const com = g.part.filter(tem), igual = g.valor / g.part.length;
-    const somaCom = com.reduce((t, id) => t + sal[id], 0);
-    const resto = g.valor - igual * (g.part.length - com.length);
-    g.part.forEach(id => { const v = tem(id) ? resto * sal[id] / somaCom : igual; add(real, id, v); add(saldo, id, v); });
+    g.part.forEach(id => { const v = parteSal(g, id, sal); add(real, id, v); add(saldo, id, v); });
   });
   acertos.forEach(a => { add(saldo, a.de, -a.valor); add(saldo, a.para, a.valor); });
   [real, saldo].forEach(o => Object.keys(o).forEach(id => o[id] = Math.round(o[id])));
+  // O arredondamento pode deixar 1 ou 2 centavos sobrando: vão para o maior saldo, para a soma fechar em zero.
+  const ids = Object.keys(saldo), sobra = ids.reduce((t, id) => t + saldo[id], 0);
+  if (sobra && Math.abs(sobra) <= ids.length) saldo[ids.reduce((m, id) => Math.abs(saldo[id]) > Math.abs(saldo[m]) ? id : m)] -= sobra;
   return { pct, real, saldo };
 }
 // Auto-teste com os números de exemplo (aparece no console se a regra quebrar).
@@ -491,8 +519,9 @@ function sugestoes(s) {
   return out;
 }
 
+const titulo = g => g.desc + (g.parc ? ` (${g.parc.i}/${g.parc.n})` : '');
 const linhaGasto = (g, acoes) => `<div class="item">${av(ini(nome(g.pagou)))}
-  <div class="t"><b>${g.desc}</b>${g.obs ? `<em class="obs">${g.obs}</em>` : ''}<span>${g.cat || 'Outros'} · ${dataBR(g.data)} ·${g.pagou === CAIXA ? 'pago com a caixinha' : `${nome(g.pagou)} pagou · ${g.vals ? 'valores diferentes · ' : ''}${g.part.length === db.pessoas.length ? 'todos' : g.part.map(nome).join(', ')}`}</span></div>
+  <div class="t"><b>${titulo(g)}</b>${g.obs ? `<em class="obs">${g.obs}</em>` : ''}<span>${g.cat || 'Outros'} · ${dataBR(g.data)} ·${g.pagou === CAIXA ? 'pago com a caixinha' : `${nome(g.pagou)} pagou · ${g.vals ? 'valores diferentes · ' : ''}${g.part.length === db.pessoas.length ? 'todos' : g.part.map(nome).join(', ')}`}</span></div>
   <div class="v">${brl(g.valor)}</div>${acoes ? `<div class="acts"><button class="icon-btn" onclick="duplicarGasto('${g.id}')" aria-label="Duplicar">${ICON_DUP}</button>${btnEdit(`editarGasto('${g.id}')`)}${btnDel(`del('gastos','${g.id}')`)}</div>` : ''}</div>`;
 
 function renderPart(marcados) {
@@ -523,7 +552,39 @@ function falta() {
   $('g-falta').className = 'falta ' + (d === 0 ? 'pos' : 'neg');
 }
 
-const mostrarPart =() => $('g-divide').classList.toggle('hide', $('g-pagou').value === CAIXA);
+function mostrarPart() {
+  const cx = $('g-pagou').value === CAIXA;
+  $('g-divide').classList.toggle('hide', cx);
+  // Caixinha paga na hora, sem parcelar; editando uma parcela, a compra já está dividida.
+  $('g-parcelar').classList.toggle('hide', cx || !!(db.gastos.find(g => g.id === editGasto) || {}).parc);
+}
+
+// Compra parcelada: vira um gasto por mês (parc = { g: compra, i: número, n: total }), cada um já no mês dele.
+$('g-parc').innerHTML = Array.from({ length: 24 }, (_, i) => `<option value="${i + 1}">${i ? i + 1 + 'x' : 'À vista'}</option>`).join('');
+const fatia = (v, i, n) => Math.floor(v / n) + (i < v % n ? 1 : 0); // centavos que sobram vão para as primeiras parcelas
+function maisMeses(data, i) { // mesmo dia nos meses seguintes; 31 vira o último dia do mês
+  const [a, m, d] = data.split('-').map(Number), p = n => String(n).padStart(2, '0');
+  const x = new Date(a, m - 1 + i, 1), ult = new Date(a, m + i, 0).getDate();
+  return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(Math.min(d, ult))}`;
+}
+function parcelar(g, n) {
+  const compra = uid();
+  return Array.from({ length: n }, (_, i) => {
+    const x = { ...g, id: i ? uid() : g.id, data: maisMeses(g.data, i), valor: fatia(g.valor, i, n), parc: { g: compra, i: i + 1, n } };
+    if (g.vals) {
+      x.vals = {};
+      Object.entries(g.vals).forEach(([id, v]) => x.vals[id] = fatia(v, i, n));
+      x.valor = Object.values(x.vals).reduce((t, v) => t + v, 0);
+    }
+    return x;
+  });
+}
+const proximas = g => g.parc ? db.gastos.filter(x => x.parc && x.parc.g === g.parc.g && x.parc.i > g.parc.i) : [];
+function dicaParc() {
+  const n = +$('g-parc').value, v = cents($('g-valor').value);
+  $('g-parc-dica').classList.toggle('hide', n < 2);
+  $('g-parc-dica').textContent = n < 2 ? '' : `Digite o valor total da compra. ${v ? `${n}x de ${brl(fatia(v, n - 1, n))}, ` : ''}de ${nomeMes(mesDe({ data: lerData('g-data') }))} a ${nomeMes(mesDe({ data: maisMeses(lerData('g-data'), n - 1) }))}.`;
+}
 
 const salMes = mes => ((db.salarios || {})[mes] || {}).v || {};
 // Mês sem salário salvo usa o último salvo antes dele (ou o primeiro depois): dá para ver o valor na hora,
@@ -544,9 +605,8 @@ function salvarSal() {
 function renderMes() {
   const atual = hoje().slice(0, 7);
   const meses = [...new Set([atual, ...db.gastos.map(g => g.data.slice(0, 7)), ...Object.keys(db.salarios || {})])].sort().reverse();
-  const nomeMes = m => new Date(m + '-02').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
   // Abre no último mês que tem gastos (o mês em que se lança o salário costuma ser o seguinte).
-  const mes = $('m-mes').value || meses.find(m => db.gastos.some(g => g.data.startsWith(m))) || atual;
+  const mes = $('m-mes').value || meses.find(m => db.gastos.some(g => g.data.startsWith(m) && !futura(g))) || atual;
   $('m-mes').innerHTML = meses.map(m => `<option value="${m}">${nomeMes(m)}</option>`).join('');
   $('m-mes').value = mes;
   const { de, sal } = salUsado(mes);
@@ -579,12 +639,13 @@ function render() {
   if (!editando()) { renderPart(); renderVals(); }
   mostrarPart();
 
-  const nomeM = m => new Date(m + '-02').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const nomeM = nomeMes;
   const mesesIni = [...new Set(db.gastos.concat(db.acertos).map(g => g.data.slice(0, 7)).concat(mesIni || []))].sort().reverse();
   $('i-mes').innerHTML = mesesIni.map(m => `<option value="${m}">${nomeM(m)}</option>`).join('') + '<option value="">Todos os meses</option>';
   $('i-mes').value = mesIni;
   const gMes = db.gastos.filter(doMes);
   const s = saldos();
+  $('r-modo').textContent = (mesIni ? [mesIni] : [...new Set(gMes.map(mesDe))]).some(m => Object.keys(salDe(m)).length) ? 'por salário' : '';
   const total = gMes.filter(g => g.pagou !== CAIXA).reduce((t, g) => t + g.valor, 0);
   // Movimentações antigas do tipo "gasto" + gastos pagos com a caixinha.
   const movCaixa = db.caixa.concat(db.gastos.filter(g => g.pagou === CAIXA).map(g => ({ ...g, tipo: 'gasto', doGasto: true })));
@@ -639,7 +700,7 @@ function render() {
     <button class="btn ghost" onclick="navigator.clipboard.writeText('${db.cod}').then(() => avisar('Código copiado'))">Copiar</button></div>` : ''}`;
   $('lista-viagens').innerHTML = Object.entries(store.viagens).map(([id, v]) => `<div class="item">
     <div class="t" onclick="trocarViagem('${id}')" style="cursor:pointer"><b>${v.nome} ${id === store.atual ? '<span class="badge g">atual</span>' : ''}</b>
-    <span>${v.pessoas.length} pessoas · ${brl(v.gastos.filter(g => g.pagou !== CAIXA).reduce((t, g) => t + g.valor, 0))}</span></div>
+    <span>${v.pessoas.length} pessoas · ${brl(v.gastos.filter(g => g.pagou !== CAIXA && !futura(g)).reduce((t, g) => t + g.valor, 0))}</span></div>
     <div class="acts">${v.cod ? `<button class="icon-btn" onclick="compartilharCod('${v.cod}')" aria-label="Compartilhar código"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button>` : ''}${btnEdit(`renomearViagem('${id}')`)}${btnDel(`delViagem('${id}')`)}</div></div>`).join('');
   $('cx-info').textContent = `Entrou ${brl(aportes)} · gasto ${brl(aportes - cx)}`;
 
@@ -665,7 +726,7 @@ function render() {
   ['f-cat', 'f-pes', 'f-mes'].forEach(id => $(id).parentNode.classList.toggle('on', !!$(id).value));
   $('f-limpar').classList.toggle('hide', !(fc || fp || fm));
   const ord = { data: porData, valor: (a, b) => b.valor - a.valor, nome: (a, b) => a.desc.localeCompare(b.desc, 'pt') }[document.querySelector('input[name=ford]:checked').value];
-  const filt = db.gastos.filter(g => (!fc || (g.cat || OUTROS) === fc) && (!fp || g.pagou === fp) && (!fm || g.data.startsWith(fm))).sort(ord);
+  const filt = db.gastos.filter(g => (!fc || (g.cat || OUTROS) === fc) && (!fp || g.pagou === fp) && (fm ? g.data.startsWith(fm) : !futura(g))).sort(ord);
   $('g-tot').textContent = `${filt.length} · ${brl(filt.reduce((t, g) => t + g.valor, 0))}`;
   $('lista-gastos').innerHTML = filt.map(g => linhaGasto(g, true)).join('') || vazio(db.gastos.length ? 'Nenhum gasto com esses filtros' : 'Nenhum gasto');
 
@@ -842,17 +903,39 @@ function salvarGasto() {
   const obs = $('g-obs').value.trim().replace(/[<>"]/g, '');
   if (obs) g.obs = obs;
   if (vals) g.vals = vals;
-  if (editGasto) db.gastos = db.gastos.map(x => x.id === editGasto ? g : x);
-  else db.gastos.push(g);
-  avisar(editGasto ? 'Gasto atualizado' : 'Gasto concluído');
+  const antes = db.gastos.find(x => x.id === editGasto);
+  if (antes && antes.parc) g.parc = antes.parc;
+  const n = pagaCaixa || g.parc ? 1 : +$('g-parc').value;
+  if (valor < n) return alert('Valor muito baixo para esse número de parcelas.');
+  const novos = n > 1 ? parcelar(g, n) : [g];
+  if (antes) db.gastos = db.gastos.flatMap(x => x.id === editGasto ? novos : x);
+  else db.gastos.push(...novos);
+  avisar(n > 1 ? `Compra lançada em ${n}x` : antes ? 'Gasto atualizado' : 'Gasto concluído');
   ultimoGasto = Date.now();
   limparGasto();
   salvar();
+  if (g.parc && !pagaCaixa) mudarProximas(g);
+}
+
+// Depois de editar uma parcela, oferece repetir a mudança nas seguintes (as datas não mudam).
+async function mudarProximas(g) {
+  const q = proximas(g).length;
+  if (!q || !await dialogo(`Aplicar a mudança também ${q === 1 ? 'na próxima parcela' : `nas próximas ${q} parcelas`}?`, { ok: 'Aplicar', nao: 'Só nesta' })) return;
+  proximas(g).forEach(x => {
+    const { obs, vals, ...resto } = x;
+    const y = { ...resto, desc: g.desc, valor: g.valor, pagou: g.pagou, part: g.part.slice(), cat: g.cat, mod: agora() };
+    if (g.obs) y.obs = g.obs;
+    if (g.vals) y.vals = { ...g.vals };
+    db.gastos[db.gastos.indexOf(x)] = y;
+  });
+  salvar();
+  avisar('Próximas parcelas atualizadas');
 }
 
 function editarGasto(id) {
   const g = db.gastos.find(x => x.id === id);
   editGasto = id;
+  $('g-parc').value = '1'; dicaParc();
   $('g-desc').value = g.desc; $('g-obs').value = g.obs || ''; $('g-valor').value = fmtV(g.valor); $('g-data').value = g.data; $('g-pagou').value = g.pagou;
   document.querySelector(`input[name=gmodo][value=${g.vals ? 'valor' : 'igual'}]`).checked = true;
   document.querySelector(`input[name=gcat][value="${g.cat || 'Outros'}"]`).checked = true;
@@ -868,6 +951,7 @@ function duplicarGasto(id) {
   editarGasto(id);
   editGasto = null;
   $('g-data').value = hoje();
+  mostrarPart();
   modoEdicao('g', true, 'Duplicar gasto', 'Adicionar gasto');
 }
 const editando = () => $('g-card').classList.contains('modal');
@@ -875,6 +959,7 @@ const editando = () => $('g-card').classList.contains('modal');
 function limparGasto() {
   editGasto = null;
   $('g-desc').value = $('g-obs').value = $('g-valor').value = ''; $('g-data').value = hoje();
+  $('g-parc').value = '1'; dicaParc();
   document.querySelector('input[name=gmodo][value=igual]').checked = true;
   document.querySelectorAll('input[name=gcat]').forEach(i => i.checked = false);
   renderPart();
@@ -979,15 +1064,20 @@ async function quitar(de, para, valor) {
   if (!await dialogo(`Registrar que ${nome(de)} pagou ${brl(valor)} para ${nome(para)}?`, { ok: 'Registrar' })) return;
   // Quitando um mês já passado, o acerto entra no último dia dele para zerar aquele mês.
   const fim = mesIni && mesIni < hoje().slice(0, 7) ? new Date(+mesIni.slice(0, 4), +mesIni.slice(5), 0).getDate() : 0;
-  db.acertos.push({ id: uid(), de, para, valor, data: fim ? `${mesIni}-${fim}` : hoje(), mod: agora() });
+  // Parcela de mês que ainda não chegou, paga adiantada: o acerto fica no mês dela.
+  const adi = mesIni > hoje().slice(0, 7);
+  db.acertos.push({ id: uid(), de, para, valor, data: fim ? `${mesIni}-${fim}` : adi ? `${mesIni}-01` : hoje(), ...(adi && { adi: 1 }), mod: agora() });
   salvar();
   avisar('Conta quitada');
 }
 
 async function del(lista, id) {
   if (!await dialogo('Apagar este item?', { ok: 'Apagar' })) return;
-  db[lista] = db[lista].filter(x => x.id !== id);
-  apagar(id);
+  const resto = lista === 'gastos' ? proximas(db.gastos.find(x => x.id === id) || {}) : [];
+  const junto = resto.length && await dialogo(`Apagar também ${resto.length === 1 ? 'a próxima parcela' : `as próximas ${resto.length} parcelas`} dessa compra?`, { ok: 'Apagar', nao: 'Só esta' });
+  const ids = [id, ...(junto ? resto.map(x => x.id) : [])];
+  db[lista] = db[lista].filter(x => !ids.includes(x.id));
+  ids.forEach(apagar);
   if (id === editGasto) limparGasto();
   if (id === editCaixa) limparCaixa();
   salvar();
@@ -1228,13 +1318,14 @@ function avisar(msg, erro) {
   toastT = setTimeout(() => $('toast').classList.remove('on'), erro ? 3500 : 1800);
 }
 // Popup do app no lugar do confirm/prompt do navegador. Com valor: pede um texto (null se cancelar); sem: sim ou não.
-function dialogo(msg, { valor, ok = 'Confirmar' } = {}) {
+function dialogo(msg, { valor, ok = 'Confirmar', nao = 'Cancelar' } = {}) {
   return new Promise(res => {
     const campo = valor !== undefined;
     $('dlg-msg').textContent = msg;
     $('dlg-in').classList.toggle('hide', !campo);
     $('dlg-in').value = campo ? valor : '';
     $('dlg-sim').textContent = ok;
+    $('dlg-nao').textContent = nao;
     $('dlg').classList.remove('hide');
     if (campo) setTimeout(() => $('dlg-in').select(), 50);
     const fim = v => { $('dlg').classList.add('hide'); res(v); };
