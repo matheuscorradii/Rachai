@@ -67,6 +67,7 @@ try { if (sessionStorage.getItem('rachai-sp')) document.documentElement.classLis
       <div class="stat link full" onclick="ir('mes')"><div class="k">Divisão por salário ›</div><div class="sub">Quem deve pagar e gasto real do mês, pela proporção dos salários</div></div>
     </div>
     <div class="filtros" style="margin:16px 0 20px"><label class="f-pill on" onclick="escolher(this)"><span>Mês</span><select id="i-mes" onchange="mesIni = this.value; render()" tabindex="-1"></select></label></div>
+    <div id="r-aberto"></div>
     <div class="mascote" id="mascote"></div>
     <div class="two">
       <div><h3>Saldo de cada um</h3><div class="card" id="saldos"></div></div>
@@ -367,17 +368,38 @@ function parte(g, id) {
   return i < 0 ? 0 : base + (i < g.valor - base * n ? 1 : 0);
 }
 
-function saldos() {
+function saldos(filtro = doMes) {
   const s = {};
   db.pessoas.forEach(p => s[p.id] = 0);
-  db.gastos.filter(doMes).forEach(g => {
+  db.gastos.filter(filtro).forEach(g => {
     if (g.pagou === CAIXA) return;
     s[g.pagou] = (s[g.pagou] || 0) + g.valor;
     g.part.forEach(id => s[id] = (s[id] || 0) - parte(g, id));
   });
-  db.acertos.filter(doMes).forEach(a => { s[a.de] += a.valor; s[a.para] -= a.valor; });
+  db.acertos.filter(filtro).forEach(a => { s[a.de] += a.valor; s[a.para] -= a.valor; });
   return s;
 }
+
+// Meses antes do mostrado no Início que ainda têm conta em aberto, do mais novo para o mais antigo.
+// Mês quitado pela divisão igual OU pela divisão por salário conta como fechado. Se a soma de todos os meses
+// zera (dívida antiga paga com data de outro mês), não há nada em aberto.
+function mesesAbertos() {
+  if (!mesIni) return [];
+  const meses = [...new Set(db.gastos.concat(db.acertos).map(x => x.data.slice(0, 7)))];
+  const no = m => x => x.data.startsWith(m);
+  const deve = (s, folga) => Object.values(s).some(v => Math.abs(v) > folga);
+  const contas = [
+    [0, m => saldos(no(m))],
+    [5, m => calcMes(db.gastos.filter(no(m)), salUsado(m).sal, db.acertos.filter(no(m))).saldo] // folga de 5 centavos: arredondamento
+  ].map(([folga, calc]) => {
+    const porMes = {}, tot = {};
+    meses.forEach(m => { porMes[m] = calc(m); Object.entries(porMes[m]).forEach(([id, v]) => tot[id] = (tot[id] || 0) + v); });
+    return m => deve(tot, folga) && deve(porMes[m], folga);
+  });
+  return meses.filter(m => m < mesIni && contas.every(aberto => aberto(m))).sort().reverse()
+    .map(m => ({ mes: m, valor: Object.values(saldos(no(m))).reduce((t, v) => t + Math.max(v, 0), 0) }));
+}
+function verMes(m) { mesIni = m; render(); window.scrollTo(0, 0); }
 
 // Extrato de uma pessoa: a parte dela em cada gasto pago por outro (deve), o que ela pagou pelos outros (a receber) e os acertos.
 // A soma das linhas é o saldo mostrado no Início.
@@ -574,9 +596,15 @@ function render() {
   $('r-qtd').textContent = gMes.length + (gMes.length === 1 ? ' item' : ' itens');
   document.querySelectorAll('.hd-viagem').forEach(b => b.textContent = db.nome + ' ▾');
 
+  const abertos = mesesAbertos();
+  $('r-aberto').innerHTML = abertos.length ? `<h3>Meses em aberto</h3><div class="card">${abertos.map(a =>
+    `<div class="item link" role="button" tabindex="0" onclick="verMes('${a.mes}')" onkeydown="if(event.key==='Enter')verMes('${a.mes}')"><div class="t"><b>${nomeM(a.mes)}</b><span>Toque para ver e quitar</span></div>
+    <div class="v neg">${brl(a.valor)}</div><span class="chev">›</span></div>`).join('')}</div>` : '';
+
   const pend = sugestoes(s).length;
   const [pose, fala] = !gMes.length ? ['feliz', 'Bora rachar essa conta?']
     : pend ? ['preocupada', pend === 1 ? 'Falta 1 acerto para fechar a conta.' : `Faltam ${pend} acertos para fechar a conta.`]
+    : abertos.length ? ['pensativa', 'Este mês está em dia, mas ficou conta para trás.']
     : ['comemorando', 'Tudo quitado! Conta fechada.'];
   $('mascote').innerHTML = mascote(pose, 84) + `<div class="balao">${fala}</div>`;
 
