@@ -73,6 +73,7 @@ try { if (sessionStorage.getItem('rachai-sp')) document.documentElement.classLis
     <div class="two">
       <div><h3>Saldo de cada um <small id="r-modo"></small></h3><div class="card" id="saldos"></div></div>
       <div><h3>Quem deve a quem <button class="btn ghost sm" onclick="compartilhar()">WhatsApp</button></h3><div class="card link" id="sugestoes" onclick="if(!event.target.closest('button'))ir('acerto')"></div></div>
+      <div><h3>Quanto cada um gastou</h3><div class="card" id="r-pes"></div></div>
       <div><h3>Gastos <small id="r-qtd"></small></h3><div class="card" id="r-gastos"></div></div>
       <div><h3>Por categoria</h3><div class="card pad" id="r-cats"></div></div>
       <div><h3>Pagamentos de acerto</h3><div class="card" id="acertos"></div></div>
@@ -433,11 +434,17 @@ function mesesAbertos() {
 }
 function verMes(m) { mesIni = m; render(); window.scrollTo(0, 0); }
 
+// Parte de uma pessoa no gasto, pela regra que vale no mês dele (salário ou divisão igual).
+function parteMes(g, id) {
+  const sal = salDe(mesDe(g));
+  return Object.keys(sal).length ? parteSal(g, id, sal) : parte(g, id);
+}
+
 // Extrato de uma pessoa: a parte dela em cada gasto pago por outro (deve), o que ela pagou pelos outros (a receber) e os acertos.
 // A soma das linhas é o saldo mostrado no Início.
 function extrato(id) {
   const linhas = [];
-  const parteDe = g => { const sal = salDe(mesDe(g)); return Object.keys(sal).length ? Math.round(parteSal(g, id, sal)) : parte(g, id); };
+  const parteDe = g => Math.round(parteMes(g, id));
   db.gastos.filter(doMes).forEach(g => {
     if (g.pagou === CAIXA) return;
     if (g.pagou === id) {
@@ -742,6 +749,15 @@ function render() {
     : abertos.length ? ['pensativa', 'Este mês está em dia, mas ficou conta para trás.']
     : ['comemorando', 'Tudo quitado! Conta fechada.'];
   $('mascote').innerHTML = mascote(pose, 84) + `<div class="balao">${fala}</div>`;
+
+  // Gasto de cada um = a parte dele nos gastos; "pagou" = o que saiu do bolso. Caixinha e acertos ficam de fora.
+  const divididos = gMes.filter(g => g.pagou !== CAIXA);
+  $('r-pes').innerHTML = divididos.length ? db.pessoas.map(p => ({ nome: p.nome,
+    gastou: Math.round(divididos.reduce((t, g) => t + parteMes(g, p.id), 0)),
+    pagou: divididos.reduce((t, g) => t + (g.pagou === p.id ? g.valor : 0), 0) }))
+    .sort((a, b) => b.gastou - a.gastou || a.nome.localeCompare(b.nome, 'pt'))
+    .map(p => `<div class="item">${av(ini(p.nome))}<div class="t"><b>${p.nome}</b><span>Pagou ${brl(p.pagou)}</span></div><div class="v">${brl(p.gastou)}</div></div>`).join('')
+    : vazio('Nenhum gasto');
 
   juntarCats();
   const porCat = {};

@@ -8,6 +8,7 @@ App simples de organização financeira para dividir gastos em grupo (casa, viag
 
 - **Pessoas:** cadastre quem divide as contas, busque pelo nome, edite e guarde a chave Pix para copiar na hora de pagar.
 - **Meu saldo:** diga quem é você e o Início mostra quanto você deve ou recebe.
+- **Quanto cada um gastou:** no Início, a parte de cada pessoa nos gastos do mês e quanto ela pagou do bolso.
 - **Gastos:** registre descrição, valor, data e quem pagou, e escolha entre quem dividir (todos ou só algumas pessoas). Dá para editar ou apagar qualquer gasto depois.
 - **Quem deve a quem:** o app calcula o saldo de cada um e sugere o menor número de transferências para acertar as contas.
 - **Gasto fixo:** aluguel, internet e outros entram sozinhos todo mês, até você encerrar.
