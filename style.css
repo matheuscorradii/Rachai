@@ -320,3 +320,34 @@ input.valor { font-family: var(--display); font-size: 28px; font-weight: 700; }
 .opc.on { background: var(--card); border-color: #22C55E; }
 .opc.on::after { content: '✓'; float: right; color: #22C55E; }
 :root[data-theme="dark"] { color-scheme: dark; }
+
+/* Início: mês e saldo no topo azul */
+.ini-hero.hero { padding-bottom: 46px; text-align: center; }
+.ini-hero button, .ini-mes label { font-family: var(--font); color: inherit; background: none; border: 0; cursor: pointer; }
+.ini-mes { display: flex; justify-content: center; align-items: center; gap: 4px; }
+.ini-mes > button { font-size: 24px; width: 44px; height: 44px; }
+.ini-mes > button:disabled { opacity: .25; cursor: default; }
+.ini-mes label { margin: 0; padding: 0; min-width: 170px; }
+.ini-mes select { pointer-events: none; width: 100%; appearance: none; background: none !important; border: 0; padding: 8px 0; margin: 0; color: inherit; font: 700 15px var(--font); text-align: center; text-align-last: center; }
+.ini-hero .ini-saldo { display: block; width: 100%; padding: 8px 0 0; }
+.ini-saldo span { display: block; font-size: 13px; font-weight: 700; opacity: .8; }
+.ini-saldo b { display: block; font-family: var(--display); font-size: 42px; letter-spacing: -0.03em; line-height: 1.2; }
+.ini-hero .ini-caixa { margin-top: 8px; font-size: 13px; font-weight: 600; padding: 8px 14px; min-height: 36px; border-radius: 999px; background: rgba(127,150,170,.18); }
+.ini-hero + .wrap > .mascote { margin: 20px 0 0; }
+.mascote:empty { display: none; }
+#sugestoes { box-shadow: var(--shadow); }
+h3 .lk { border: 0; background: none; cursor: pointer; font: 700 13px var(--font); color: var(--muted); padding: 8px 0 8px 12px; }
+.ini-aberto { display: flex; justify-content: space-between; gap: 12px; width: 100%; margin-bottom: 8px; padding: 14px 16px; border: 0; border-radius: 18px; background: var(--red-bg); color: var(--red); font: 700 14px var(--font); cursor: pointer; }
+.ini-sub { font-size: 13px; font-weight: 700; color: var(--muted); }
+.ini-total { font-family: var(--display); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.ini-barra { display: flex; height: 10px; border-radius: 99px; overflow: hidden; margin: 8px 0; }
+.ini-leg { font-size: 13px; color: var(--muted); }
+#r-total { padding-bottom: 14px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+#r-pes .item:last-child { padding-bottom: 0; }
+#r-cod { margin-top: 24px; }
+#g-todos { scroll-margin-top: 80px; }
+@media (min-width: 900px) {
+  .ini-hero.hero { padding-bottom: 12px; }
+  .ini-saldo b { font-size: 48px; }
+  h3 .lk.zap { display: none; }
+}
