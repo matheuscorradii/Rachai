@@ -58,26 +58,28 @@ try { if (sessionStorage.getItem('rachai-sp')) document.documentElement.classLis
 
 <!-- INÍCIO -->
 <section class="tab on" id="t-resumo">
-  <div class="hero compact"><div class="wrap web-only"><div class="page-head"><h1>Início</h1>
-    <button class="btn ghost sm" onclick="compartilhar()">Enviar no WhatsApp</button></div></div></div>
+  <div class="hero compact ini-hero"><div class="wrap">
+    <div class="web-only"><div class="page-head"><h1>Início</h1>
+      <button class="btn ghost sm" onclick="compartilhar()">Enviar no WhatsApp</button></div></div>
+    <div class="ini-mes"><button id="i-ant" onclick="mudaMes(-1)" aria-label="Mês anterior">‹</button>
+      <label onclick="escolher(this)"><select id="i-mes" onchange="mesIni = this.value; render()" tabindex="-1"></select></label>
+      <button id="i-prox" onclick="mudaMes(1)" aria-label="Próximo mês">›</button></div>
+    <button class="ini-saldo" onclick="eu() ? extrato(eu()) : escolherEu()"><span id="r-eu-k"></span><b id="r-eu"></b></button>
+    <button class="ini-caixa" onclick="ir('caixa')">Caixinha <span id="r-caixa"></span> ›</button>
+  </div></div>
   <div class="wrap">
-    <div class="stats float">
-      <div class="stat cod hide" id="r-cod"></div>
-      <div class="stat link" onclick="eu() ? extrato(eu()) : escolherEu()"><div class="k" id="r-eu-k"></div><div class="v" id="r-eu"></div></div>
-      <div class="stat link" onclick="ir('caixa')"><div class="k">Saldo da caixinha ›</div><div class="v" id="r-caixa"></div></div>
-      <div class="stat link full" onclick="ir('mes')"><div class="k">Divisão por salário ›</div><div class="sub">Quem deve pagar e gasto real do mês, pela proporção dos salários</div></div>
-    </div>
-    <div class="filtros" style="margin:16px 0 20px"><label class="f-pill on" onclick="escolher(this)"><span>Mês</span><select id="i-mes" onchange="mesIni = this.value; render()" tabindex="-1"></select></label></div>
-    <div id="r-aberto"></div>
     <div class="mascote" id="mascote"></div>
     <div class="two">
-      <div><h3>Saldo de cada um <small id="r-modo"></small></h3><div class="card" id="saldos"></div></div>
-      <div><h3>Quem deve a quem <button class="btn ghost sm" onclick="compartilhar()">WhatsApp</button></h3><div class="card link" id="sugestoes" onclick="if(!event.target.closest('button'))ir('acerto')"></div></div>
-      <div><h3>Quanto cada um gastou</h3><div class="card" id="r-pes"></div></div>
-      <div><h3>Gastos <small id="r-qtd"></small></h3><div class="card" id="r-gastos"></div></div>
-      <div><h3>Por categoria</h3><div class="card pad" id="r-cats"></div></div>
-      <div><h3>Pagamentos de acerto</h3><div class="card" id="acertos"></div></div>
+      <div><h3><span>Quem deve a quem <small id="r-modo"></small></span><button class="lk zap" onclick="compartilhar()">WhatsApp ›</button></h3><div class="card link" id="sugestoes" onclick="if(!event.target.closest('button'))ir('acerto')"></div>
+        <div id="r-aberto"></div></div>
+      <div><h3>Resumo do mês <button class="lk" id="r-mais" onclick="detalhes()" aria-expanded="false">ver detalhes ›</button></h3>
+        <div class="card pad"><div id="r-total"></div><div class="ini-sub">Quanto cada um gastou</div><div id="r-pes"></div></div>
+        <div id="r-det" class="hide"><h3>Saldo de cada um</h3><div class="card" id="saldos"></div>
+          <h3>Por categoria</h3><div class="card pad" id="r-cats"></div>
+          <div class="card"><div class="item link" onclick="ir('mes')"><div class="t"><b>Divisão por salário</b></div><span class="chev">›</span></div></div></div>
+        <h3>Últimos gastos <button class="lk" onclick="ir('gastos', 'g-todos')">ver todos ›</button></h3><div class="card" id="r-gastos"></div></div>
     </div>
+    <div class="stat cod hide" id="r-cod"></div>
   </div>
 </section>
 
@@ -433,6 +435,16 @@ function mesesAbertos() {
     .map(m => ({ mes: m, valor: Object.values(saldosMes(m)).reduce((t, v) => t + Math.max(v, 0), 0) })).filter(x => x.valor);
 }
 function verMes(m) { mesIni = m; render(); window.scrollTo(0, 0); }
+function mudaMes(passo) {
+  const meses = [...$('i-mes').options].map(o => o.value).filter(Boolean);
+  const m = meses[meses.indexOf(mesIni) - passo];
+  if (m) verMes(m);
+}
+function detalhes() {
+  const fechado = $('r-det').classList.toggle('hide');
+  $('r-mais').textContent = fechado ? 'ver detalhes ›' : 'ocultar';
+  $('r-mais').setAttribute('aria-expanded', !fechado);
+}
 
 // Parte de uma pessoa no gasto, pela regra que vale no mês dele (salário ou divisão igual).
 function parteMes(g, id) {
@@ -728,6 +740,10 @@ function render() {
   const gMes = db.gastos.filter(doMes);
   const s = saldos();
   $('r-modo').textContent = (mesIni ? [mesIni] : [...new Set(gMes.map(mesDe))]).some(m => Object.keys(salDe(m)).length) ? 'por salário' : '';
+  // Setas do mês: a lista vai do mais novo para o mais antigo; em "Todos os meses" não há para onde ir.
+  const iMes = mesesIni.indexOf(mesIni);
+  $('i-ant').disabled = iMes < 0 || iMes === mesesIni.length - 1;
+  $('i-prox').disabled = iMes <= 0;
   const total = gMes.filter(g => g.pagou !== CAIXA).reduce((t, g) => t + g.valor, 0);
   // Movimentações antigas do tipo "gasto" + gastos pagos com a caixinha.
   const movCaixa = db.caixa.concat(db.gastos.filter(g => g.pagou === CAIXA).map(g => ({ ...g, tipo: 'gasto', doGasto: true })));
@@ -735,25 +751,20 @@ function render() {
   const cx = saldoCaixa();
   $('cx-saldo').textContent = brl(cx);
   const meu = s[eu()];
-  $('r-eu-k').textContent = !eu() ? 'Meu saldo ›' : meu < 0 ? 'Você deve ›' : meu > 0 ? 'Você recebe ›' : 'Você está em dia ›';
+  $('r-eu-k').textContent = !eu() ? 'Meu saldo' : meu < 0 ? `${nome(eu())}, você deve` : meu > 0 ? `${nome(eu())}, você recebe` : `${nome(eu())}, você está em dia`;
   $('r-eu').textContent = eu() ? brl(Math.abs(meu)) : 'Quem é você?';
-  $('r-eu').className = 'v ' + (meu < 0 ? 'neg' : meu > 0 ? 'pos' : '');
   $('aj-eu').textContent = eu() ? `Você é ${nome(eu())} neste grupo` : 'Escolha para ver o seu saldo no Início';
   $('r-caixa').textContent = brl(cx);
-  $('r-qtd').textContent = `${gMes.length} ${gMes.length === 1 ? 'item' : 'itens'} · ${brl(total)} divididos`;
   document.querySelectorAll('.hd-viagem').forEach(b => b.textContent = db.nome + ' ▾');
 
   const abertos = mesesAbertos();
-  $('r-aberto').innerHTML = abertos.length ? `<h3>Meses em aberto</h3><div class="card">${abertos.map(a =>
-    `<div class="item link" role="button" tabindex="0" onclick="verMes('${a.mes}')" onkeydown="if(event.key==='Enter')verMes('${a.mes}')"><div class="t"><b>${nomeM(a.mes)}</b><span>Toque para ver e quitar</span></div>
-    <div class="v neg">${brl(a.valor)}</div><span class="chev">›</span></div>`).join('')}</div>` : '';
+  $('r-aberto').innerHTML = abertos.map(a =>
+    `<button class="ini-aberto" onclick="verMes('${a.mes}')"><span>${nomeM(a.mes)} em aberto</span><span>${brl(a.valor)} ›</span></button>`).join('');
 
-  const pend = sugestoes(s).length;
-  const [pose, fala] = !gMes.length ? ['feliz', 'Bora rachar essa conta?']
-    : pend ? ['preocupada', pend === 1 ? 'Falta 1 acerto para fechar a conta.' : `Faltam ${pend} acertos para fechar a conta.`]
-    : abertos.length ? ['pensativa', 'Este mês está em dia, mas ficou conta para trás.']
-    : ['comemorando', 'Tudo quitado! Conta fechada.'];
-  $('mascote').innerHTML = mascote(pose, 84) + `<div class="balao">${fala}</div>`;
+  // O Carteirinha só aparece sem gastos ou com tudo quitado; com conta pendente os cartões já dizem.
+  const fala = !gMes.length ? ['feliz', 'Bora rachar essa conta?']
+    : !sugestoes(s).length && !abertos.length ? ['comemorando', 'Tudo quitado! Conta fechada.'] : null;
+  $('mascote').innerHTML = fala ? mascote(fala[0], 84) + `<div class="balao">${fala[1]}</div>` : '';
 
   // Gasto de cada um = a parte dele nos gastos; "pagou" = o que saiu do bolso. Caixinha e acertos ficam de fora.
   const divididos = gMes.filter(g => g.pagou !== CAIXA);
@@ -776,6 +787,9 @@ function render() {
   const totCat = usadas.reduce((t, c) => t + porCat[c], 0);
   const cor = c => c === OUTROS ? '#9CA3AF' : CORES[cats().indexOf(c) % CORES.length];
   let acc = 0;
+  $('r-total').innerHTML = `<div class="ini-sub">Total dividido</div><div class="ini-total">${brl(total)}</div>` + (usadas.length
+    ? `<div class="ini-barra">${usadas.slice().sort((a, b) => porCat[b] - porCat[a]).map(c => `<i style="width:${porCat[c] / totCat * 100}%;background:${cor(c)}"></i>`).join('')}</div>
+      <div class="ini-leg">${usadas.slice().sort((a, b) => porCat[b] - porCat[a]).map(c => `${c} ${Math.round(porCat[c] / totCat * 100)}%`).join(' · ')}</div>` : '');
   const fatias = usadas.map(c => { const a = acc; acc += porCat[c] / totCat * 100; return `${cor(c)} ${a}% ${acc}%`; });
   $('r-cats').innerHTML = usadas.length ? `<div class="donut" style="background:conic-gradient(${fatias.join(',')})">
     <div class="hole"><small>Total</small><b>${brl(totCat)}</b></div></div>
@@ -811,7 +825,8 @@ function render() {
     || vazio('Tudo acertado');
 
   const gastos = gMes.slice().sort(porData);
-  $('r-gastos').innerHTML = gastos.map(g => linhaGasto(g, false)).join('') || vazio('Nenhum gasto');
+  $('r-gastos').innerHTML = gastos.slice(0, 3).map(g => `<div class="item"><div class="t"><b>${titulo(g)}</b>
+    <span>${g.pagou === CAIXA ? 'Pago com a caixinha' : `${nome(g.pagou)} pagou`} · ${dataBR(g.data).slice(0, 5)}</span></div><div class="v">${brl(g.valor)}</div></div>`).join('') || vazio('Nenhum gasto');
   // Lista da aba Gastos com filtros (categoria, pessoa, período) e ordenação.
   const sel = (id, ops, todos) => { const v = $(id).value; $(id).innerHTML = `<option value="">${todos}</option>` + ops; $(id).value = v; };
   sel('f-cat', cats().map(c => `<option>${c}</option>`).join(''), 'Todas as categorias');
@@ -837,7 +852,6 @@ function render() {
     <div class="t"><b>${nome(a.de)} → ${nome(a.para)}</b><span>${dataBR(a.data)}</span></div>
     <div class="v">${brl(a.valor)}</div><div class="acts">${btnEdit(`editAcerto('${a.id}')`)}${btnDel(`del('acertos','${a.id}')`)}</div></div>`).join('')
     || vazio(db.acertos.length ? 'Nenhum pagamento neste período' : 'Nenhum pagamento ainda');
-  $('acertos').innerHTML = linhasAc(db.acertos.filter(doMes));
   $('lista-acertos').innerHTML = linhasAc(db.acertos);
 
   $('lista-caixa').innerHTML = movCaixa.sort(porData).map(c => `<div class="item">
@@ -930,7 +944,7 @@ function fecharSplash() {
 
 // Tutorial: o Carteirinha passa por cada tela explicando. Na primeira vez ele só convida.
 const PASSOS = [
-  ['resumo', 'feliz', 'Oi! Eu sou o Carteirinha. Aqui no Início você vê o total, o saldo de cada um e quem deve a quem.'],
+  ['resumo', 'feliz', 'Oi! Eu sou o Carteirinha. Aqui no Início você vê o seu saldo, quem deve a quem e o resumo do mês.'],
   ['pessoas', 'pensativa', 'Primeiro, cadastre aqui em Pessoas quem divide as contas com você.'],
   ['gastos', 'feliz', 'Toque no + verde para lançar um gasto: valor, quem pagou e entre quem dividir, igual ou por valor.'],
   ['acerto', 'preocupada', 'Em Acerto eu mostro quem deve a quem. Quando alguém pagar, é só tocar em Quitar.'],
