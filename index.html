@@ -92,9 +92,9 @@ try { if (sessionStorage.getItem('rachai-sp')) document.documentElement.classLis
       <label class="lbl-link">Categoria <a onclick="ir('cats')">Editar</a></label><div class="chips" id="g-cat"></div>
       <div class="row">
         <div><label>Data</label><input id="g-data" type="date" onchange="dicaParc()"></div>
-        <div><label>Quem pagou</label><select id="g-pagou" onchange="mostrarPart()"></select></div>
+        <div><label>Quem pagou</label><div class="sel" onclick="escolher(this)" onkeydown="teclaSel(event, this)"><select id="g-pagou" onchange="mostrarPart()"></select></div></div>
       </div>
-      <div id="g-parcelar"><label>Parcelar ou repetir</label><select id="g-parc" onchange="dicaParc()"></select><p class="hint hide" id="g-parc-dica" style="margin:6px 0 0"></p></div>
+      <div id="g-parcelar"><label>Parcelar ou repetir</label><div class="sel" onclick="escolher(this)" onkeydown="teclaSel(event, this)"><select id="g-parc" onchange="dicaParc()"></select></div><p class="hint hide" id="g-parc-dica" style="margin:6px 0 0"></p></div>
       <div id="g-divide"><label>Dividir entre</label>
         <div class="seg">
           <label><input type="radio" name="gmodo" value="igual" checked onchange="trocaModo()">Igual</label>
@@ -132,8 +132,8 @@ try { if (sessionStorage.getItem('rachai-sp')) document.documentElement.classLis
   <div class="wrap two">
     <div class="card pad overlap" id="a-card">
       <div class="row">
-        <div><label style="margin-top:0">Quem pagou</label><select id="a-de"></select></div>
-        <div><label style="margin-top:0">Para quem</label><select id="a-para"></select></div>
+        <div><label style="margin-top:0">Quem pagou</label><div class="sel" onclick="escolher(this)" onkeydown="teclaSel(event, this)"><select id="a-de"></select></div></div>
+        <div><label style="margin-top:0">Para quem</label><div class="sel" onclick="escolher(this)" onkeydown="teclaSel(event, this)"><select id="a-para"></select></div></div>
       </div>
       <div class="row">
         <div><label>Valor</label><input id="a-valor" type="text" inputmode="numeric" data-money placeholder="0,00"></div>
@@ -224,7 +224,7 @@ try { if (sessionStorage.getItem('rachai-sp')) document.documentElement.classLis
   <div class="hero small"><div class="wrap"><h1>Divisão por salário</h1></div></div>
   <div class="wrap">
     <div class="card pad overlap">
-      <label style="margin-top:0">Mês</label><select id="m-mes" onchange="render()"></select>
+      <label style="margin-top:0">Mês</label><div class="sel" onclick="escolher(this)" onkeydown="teclaSel(event, this)"><select id="m-mes" onchange="render()"></select></div>
       <p class="hint">Preencha o salário de quem divide por proporção. Quem fica sem salário paga a parte igual de cada gasto. Gasto lançado "Por valor" fica fora da proporção. O Início e o botão Quitar usam esta divisão.</p>
       <p class="hint" id="m-aviso" style="color:var(--primary,#0E7490);font-weight:700"></p>
       <div id="m-sal"></div>
@@ -282,7 +282,7 @@ try { if (sessionStorage.getItem('rachai-sp')) document.documentElement.classLis
   <div id="ext-topo"></div><div id="ext-lista"></div>
   <button class="btn" onclick="$('ext').classList.add('hide')">Fechar</button>
 </div></div>
-<div id="opc" class="hide" onclick="if(event.target === this) this.classList.add('hide')"><div class="dlg-box">
+<div id="opc" class="hide" onclick="if(event.target === this) this.classList.add('hide')" onkeydown="if(event.key === 'Escape') this.classList.add('hide')"><div class="dlg-box">
   <p id="opc-tit"></p><div id="opc-lista"></div>
 </div></div>
 <!-- Primeira vez: escolher entre entrar num grupo ou criar um. Nada é gravado antes da escolha. -->
@@ -505,7 +505,8 @@ function calcMes(gastos, sal, acertos) {
 function escolher(pill) {
   event.preventDefault(); // sem isso o toque no rótulo abre também a lista nativa do navegador
   const sel = pill.querySelector('select');
-  $('opc-tit').textContent = pill.querySelector('span').textContent;
+  if (!sel.options.length) return;
+  $('opc-tit').textContent = (pill.querySelector('span') || pill.previousElementSibling).textContent;
   $('opc-lista').innerHTML = [...sel.options].map(o =>
     `<button class="opc ${o.value === sel.value ? 'on' : ''}" data-v="${o.value}">${o.dataset.n ? `<span class="opc-n">${o.dataset.n}</span>` : ''}${o.text}</button>`).join('');
   $('opc-lista').onclick = e => {
@@ -513,10 +514,13 @@ function escolher(pill) {
     if (!b) return;
     sel.value = b.dataset.v;
     $('opc').classList.add('hide');
-    sel.dispatchEvent(new Event('change')); // roda o onchange do select (todos chamam render)
+    sel.dispatchEvent(new Event('change')); // roda o onchange do select
   };
   $('opc').classList.remove('hide');
+  $('opc-lista').querySelector('.on')?.focus(); // rola até a opção atual e deixa usar o teclado
 }
+// Campo em foco pelo teclado: Enter, espaço e setas abrem a lista do app em vez da nativa.
+function teclaSel(e, campo) { if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) escolher(campo); }
 
 // Quem usa este aparelho em cada grupo: preferência local, não vai para a sincronização.
 const eus = JSON.parse(localStorage.getItem('rachai-eu') || '{}');
