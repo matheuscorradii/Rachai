@@ -194,7 +194,9 @@ input.valor { font-family: var(--display); font-size: 28px; font-weight: 700; }
   .saldo-box .lbl { color: #BAE6FD; }
   .overlap, #c-card.overlap, .stats.float { margin-top: 20px; }
 
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; align-items: start; }
+  .two .row { flex-wrap: wrap; }
+  .two .row > * { flex-basis: 145px; } /* a data precisa caber inteira */
   .stats { gap: 20px; }
   .page-head { display: flex; justify-content: space-between; align-items: center; }
   h3 .btn.sm { display: none; } /* o WhatsApp fica no cabeçalho da página */
@@ -283,11 +285,12 @@ input.valor { font-family: var(--display); font-size: 28px; font-weight: 700; }
 .dlg-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .dlg-btns .btn { margin: 0; }
 
-/* Lista de gastos no celular: ações (duplicar, editar, apagar) numa linha própria para a descrição não espremer */
-@media (max-width: 599px) {
+/* Lista de gastos no celular e nas duas colunas do computador: ações (duplicar, editar, apagar) numa linha própria para a descrição não espremer */
+@media (max-width: 599px), (min-width: 900px) {
   #lista-gastos .item { flex-wrap: wrap; row-gap: 0; }
   #lista-gastos .acts { width: 100%; justify-content: flex-end; margin: -4px 0 -6px; }
 }
+@media (min-width: 900px) { .f-pills { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); } }
 
 /* Extrato de uma pessoa (toque no "Saldo de cada um") */
 #ext { position: fixed; inset: 0; z-index: 110; background: rgba(2,11,22,.55); display: grid; place-items: center; padding: 16px; }
