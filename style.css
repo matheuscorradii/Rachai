@@ -312,6 +312,7 @@ input.valor { font-family: var(--display); font-size: 28px; font-weight: 700; }
 #opc-lista { overflow-y: auto; display: grid; gap: 6px; }
 .opc { border: 2px solid transparent; background: var(--soft); color: var(--ink); font: 700 15px var(--font); text-align: left; padding: 13px 16px; border-radius: 14px; cursor: pointer; }
 .opc:active { opacity: .7; }
+.opc-n { display: inline-block; min-width: 28px; margin-right: 10px; padding: 2px 7px; border-radius: 99px; background: var(--tint); color: var(--tint-ink); font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; }
 .opc.on { background: var(--card); border-color: #22C55E; }
 .opc.on::after { content: '✓'; float: right; color: #22C55E; }
 :root[data-theme="dark"] { color-scheme: dark; }
